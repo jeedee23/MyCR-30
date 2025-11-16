@@ -449,38 +449,28 @@ void MarlinUI::clear_lcd() { } // Automatically cleared by Picture Loop
     if (inv)
     {
       u8g.setColorIndex(1);
-      if(language_change_font == 0)
-      {
-        u8g.drawBox(bx - 1, by - (MENU_FONT_ASCENT) + 1, bw + 2, MENU_FONT_HEIGHT - 1);
-      }
-      else
-      {
+      if (language_change_font == 1) {
         u8g.drawBox(bx * 2 - 1, by - (MENU_FONT_ASCENT) + 1, bw * 2 + 2, MENU_FONT_HEIGHT - 1);
+      }
+      else {
+        u8g.drawBox(bx - 1, by - (MENU_FONT_ASCENT) + 1, bw + 2, MENU_FONT_HEIGHT - 1);
       }
       u8g.setColorIndex(0);
     }
-    if(language_change_font == 0)
-    {
-      lcd_put_u8str_P(bx, by, pstr);
-    }
-    else
-    {
+    if (language_change_font == 1)
       lcd_put_u8str_P(bx * 2, by, pstr);
-    }
+    else
+      lcd_put_u8str_P(bx, by, pstr);
     if (inv) u8g.setColorIndex(1);
   }
 
   void MenuItem_confirm::draw_select_screen(PGM_P const yes, PGM_P const no, const bool yesno, PGM_P const pref, const char * const string/*=nullptr*/, PGM_P const suff/*=nullptr*/) {
     ui.draw_select_screen_prompt(pref, string, suff);
     draw_boxed_string(1, LCD_HEIGHT - 1, no, !yesno);
-    if(language_change_font == 0)
-    {
-      draw_boxed_string(21 - (utf8_strlen_P(yes) + 1), LCD_HEIGHT - 1, yes, yesno);
-    }
-    else
-    {
+    if (language_change_font == 1)
       draw_boxed_string(11 - (utf8_strlen_P(yes) + 1), LCD_HEIGHT - 1, yes, yesno);
-    }
+    else
+      draw_boxed_string(21 - (utf8_strlen_P(yes) + 1), LCD_HEIGHT - 1, yes, yesno);
   }
 
   #if ENABLED(SDSUPPORT)

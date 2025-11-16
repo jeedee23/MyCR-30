@@ -1653,6 +1653,7 @@
  */
 #define LCD_LANGUAGE en
 #define LCD_LANGUAGE_2 zh_CN
+#define LCD_LANGUAGE_3 nl
 
 /**
  * LCD Character Set

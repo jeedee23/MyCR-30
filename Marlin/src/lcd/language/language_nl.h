@@ -37,6 +37,7 @@ namespace Language_nl {
 
   constexpr uint8_t    CHARSIZE                            = 1;
   PROGMEM Language_Str LANGUAGE                            = _UxGT("Dutch");
+  PROGMEM Language_Str MSG_DUTCH_LANGUAGE                  = _UxGT("Nederlands");
 
   PROGMEM Language_Str WELCOME_MSG                         = MACHINE_NAME _UxGT(" gereed.");
   PROGMEM Language_Str MSG_BACK                            = _UxGT("Terug");

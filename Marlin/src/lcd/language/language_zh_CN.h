@@ -501,6 +501,7 @@ namespace Language_zh_CN {
   PROGMEM Language_Str MSG_LANGUAGE                        = _UxGT("语言");
   PROGMEM Language_Str MSG_ENGLISH_LANGUAGE                = _UxGT("English");
   PROGMEM Language_Str MSG_CHINESE_LANGUAGE                = _UxGT("简体中文");
+  PROGMEM Language_Str MSG_DUTCH_LANGUAGE                  = _UxGT("荷兰语");
   PROGMEM Language_Str MSG_REPEAT_MARKERS                  = _UxGT("重复打印功能");
   PROGMEM Language_Str MSG_REPEAT_MARKERS_COUNT            = _UxGT("重复打印计数");
 

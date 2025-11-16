@@ -52,19 +52,19 @@ void GcodeSuite::M412() {
     #endif
   }
   else {
-    SERIAL_ECHO_START();
-    SERIAL_ECHOPGM("Filament runout ");
+  SERIAL_ECHO_START();
+  SERIAL_ECHOPGM("Filament op ");
     serialprintln_onoff(runout.enabled);
     #if ENABLED(HOST_ACTION_COMMANDS)
-      SERIAL_ECHO_START();
-      SERIAL_ECHOPGM("Filament runout handled by: ");
+  SERIAL_ECHO_START();
+  SERIAL_ECHOPGM("Filamentmelding afgehandeld door: ");
       if (runout.host_handling)
         SERIAL_ECHOLNPGM("Host");
       else
         SERIAL_ECHOLNPGM("Firmware");
     #endif
     #if HAS_FILAMENT_RUNOUT_DISTANCE
-      SERIAL_ECHOLNPAIR("Filament runout distance (mm): ", runout.runout_distance());
+  SERIAL_ECHOLNPAIR("Filament-reserve afstand (mm): ", runout.runout_distance());
     #endif
   }
 }

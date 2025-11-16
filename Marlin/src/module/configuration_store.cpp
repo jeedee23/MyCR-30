@@ -59,6 +59,7 @@
 #include "../libs/vector_3.h"   // for matrix_3x3
 #include "../gcode/gcode.h"
 #include "../MarlinCore.h"
+#include "../core/multi_language.h"
 
 #if EITHER(EEPROM_SETTINGS, SD_FIRMWARE_UPDATE)
   #include "../HAL/shared/eeprom_api.h"
@@ -2173,11 +2174,9 @@ void MarlinSettings::postprocess() {
         EEPROM_READ(case_light_brightness);
       #endif
 
-      if((language_change_font != 0) && (language_change_font != 1))
-      {
-        language_change_font = 0;
-      }
       EEPROM_READ(language_change_font);
+      if (language_change_font >= NUM_LANGUAGES)
+        language_change_font = 0;
 
       if(repeat_markers_count != 0)
       {
@@ -2851,7 +2850,7 @@ void MarlinSettings::reset() {
       SERIAL_ECHOPGM(" ;");
       say_units(false);
     #else
-      SERIAL_ECHOPGM("  G21    ; Units in mm");
+      SERIAL_ECHOPGM("  G21    ; Units in mm (Eenheden in mm)");
       say_units(false);
     #endif
     SERIAL_EOL();
@@ -2864,10 +2863,10 @@ void MarlinSettings::reset() {
       #if ENABLED(TEMPERATURE_UNITS_SUPPORT)
         SERIAL_ECHOPGM("  M149 ");
         SERIAL_CHAR(parser.temp_units_code());
-        SERIAL_ECHOPGM(" ; Units in ");
+        SERIAL_ECHOPGM(" ; Units in (Eenheden in) ");
         serialprintPGM(parser.temp_units_name());
       #else
-        SERIAL_ECHOLNPGM("  M149 C ; Units in Celsius");
+        SERIAL_ECHOLNPGM("  M149 C ; Units in Celsius (Eenheden in Celsius)");
       #endif
 
     #endif
@@ -2880,11 +2879,11 @@ void MarlinSettings::reset() {
        * Volumetric extrusion M200
        */
       if (!forReplay) {
-        config_heading(forReplay, PSTR("Filament settings:"), false);
+  config_heading(forReplay, PSTR("Filament settings (Filamentinstellingen):"), false);
         if (parser.volumetric_enabled)
           SERIAL_EOL();
         else
-          SERIAL_ECHOLNPGM(" Disabled");
+          SERIAL_ECHOLNPGM(" Disabled (Uitgeschakeld)");
       }
 
       #if EXTRUDERS == 1
@@ -2910,10 +2909,10 @@ void MarlinSettings::reset() {
       #endif
     #endif // EXTRUDERS && !NO_VOLUMETRICS
 
-    CONFIG_ECHO_HEADING("Steps per unit:");
+  CONFIG_ECHO_HEADING("Steps per unit (Stappen per eenheid):");
     report_M92(!forReplay);
 
-    CONFIG_ECHO_HEADING("Maximum feedrates (units/s):");
+  CONFIG_ECHO_HEADING("Maximum feedrates (units/s) (Maximale aanvoersnelheden (eenheden/s)):");
     CONFIG_ECHO_START();
     SERIAL_ECHOLNPAIR_P(
         PSTR("  M203 X"), LINEAR_UNIT(planner.settings.max_feedrate_mm_s[X_AXIS])
@@ -2933,7 +2932,7 @@ void MarlinSettings::reset() {
       }
     #endif
 
-    CONFIG_ECHO_HEADING("Maximum Acceleration (units/s2):");
+  CONFIG_ECHO_HEADING("Maximum Acceleration (units/s2) (Maximale versnelling (eenheden/s2)):");
     CONFIG_ECHO_START();
     SERIAL_ECHOLNPAIR_P(
         PSTR("  M201 X"), LINEAR_UNIT(planner.settings.max_acceleration_mm_per_s2[X_AXIS])
@@ -2953,7 +2952,7 @@ void MarlinSettings::reset() {
       }
     #endif
 
-    CONFIG_ECHO_HEADING("Acceleration (units/s2): P<print_accel> R<retract_accel> T<travel_accel>");
+  CONFIG_ECHO_HEADING("Acceleration (units/s2) (Versnelling (eenheden/s2)): P<print_accel> R<retract_accel> T<travel_accel>");
     CONFIG_ECHO_START();
     SERIAL_ECHOLNPAIR_P(
         PSTR("  M204 P"), LINEAR_UNIT(planner.settings.acceleration)
@@ -2962,7 +2961,7 @@ void MarlinSettings::reset() {
     );
 
     CONFIG_ECHO_HEADING(
-      "Advanced: B<min_segment_time_us> S<min_feedrate> T<min_travel_feedrate>"
+      "Advanced (Geavanceerd): B<min_segment_time_us> S<min_feedrate> T<min_travel_feedrate>"
       #if HAS_JUNCTION_DEVIATION
         " J<junc_dev>"
       #endif
@@ -2990,7 +2989,7 @@ void MarlinSettings::reset() {
     );
 
     #if HAS_M206_COMMAND
-      CONFIG_ECHO_HEADING("Home offset:");
+  CONFIG_ECHO_HEADING("Home offset (Home-offset):");
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR_P(
         #if IS_CARTESIAN
@@ -3005,7 +3004,7 @@ void MarlinSettings::reset() {
     #endif
 
     #if HAS_HOTEND_OFFSET
-      CONFIG_ECHO_HEADING("Hotend offsets:");
+  CONFIG_ECHO_HEADING("Hotend offsets (Hotend-offsets):");
       CONFIG_ECHO_START();
       LOOP_S_L_N(e, 1, HOTENDS) {
         SERIAL_ECHOPAIR_P(
@@ -3024,7 +3023,7 @@ void MarlinSettings::reset() {
 
       #if ENABLED(MESH_BED_LEVELING)
 
-        CONFIG_ECHO_HEADING("Mesh Bed Leveling:");
+  CONFIG_ECHO_HEADING("Mesh Bed Leveling (Mesh-bednivellering):");
 
       #elif ENABLED(AUTO_BED_LEVELING_UBL)
 
@@ -3037,7 +3036,7 @@ void MarlinSettings::reset() {
 
       #elif HAS_ABL_OR_UBL
 
-        CONFIG_ECHO_HEADING("Auto Bed Leveling:");
+  CONFIG_ECHO_HEADING("Auto Bed Leveling (Automatisch bednivelleren):");
 
       #endif
 
@@ -3069,11 +3068,11 @@ void MarlinSettings::reset() {
           SERIAL_EOL();
           ubl.report_state();
           SERIAL_EOL();
-          config_heading(false, PSTR("Active Mesh Slot: "), false);
+          config_heading(false, PSTR("Active Mesh Slot (Actieve mesh-slot): "), false);
           SERIAL_ECHOLN(ubl.storage_slot);
-          config_heading(false, PSTR("EEPROM can hold "), false);
+          config_heading(false, PSTR("EEPROM can hold (EEPROM kan opslaan) "), false);
           SERIAL_ECHO(calc_num_meshes());
-          SERIAL_ECHOLNPGM(" meshes.\n");
+          SERIAL_ECHOLNPGM(" meshes (rasters).\n");
         }
 
        //ubl.report_current_mesh();   // This is too verbose for large meshes. A better (more terse)
@@ -3096,7 +3095,7 @@ void MarlinSettings::reset() {
 
     #if ENABLED(EDITABLE_SERVO_ANGLES)
 
-      CONFIG_ECHO_HEADING("Servo Angles:");
+  CONFIG_ECHO_HEADING("Servo Angles (Servohoeken):");
       LOOP_L_N(i, NUM_SERVOS) {
         switch (i) {
           #if ENABLED(SWITCHING_EXTRUDER)
@@ -3119,7 +3118,7 @@ void MarlinSettings::reset() {
 
     #if HAS_SCARA_OFFSET
 
-      CONFIG_ECHO_HEADING("SCARA settings: S<seg-per-sec> P<theta-psi-offset> T<theta-offset>");
+  CONFIG_ECHO_HEADING("SCARA settings (SCARA-instellingen): S<seg-per-sec> P<theta-psi-offset> T<theta-offset>");
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR_P(
           PSTR("  M665 S"), delta_segments_per_second
@@ -3130,7 +3129,7 @@ void MarlinSettings::reset() {
 
     #elif ENABLED(DELTA)
 
-      CONFIG_ECHO_HEADING("Endstop adjustment:");
+  CONFIG_ECHO_HEADING("Endstop adjustment (Eindstop-afstelling):");
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR_P(
           PSTR("  M666 X"), LINEAR_UNIT(delta_endstop_adj.a)
@@ -3138,7 +3137,7 @@ void MarlinSettings::reset() {
         , SP_Z_STR, LINEAR_UNIT(delta_endstop_adj.c)
       );
 
-      CONFIG_ECHO_HEADING("Delta settings: L<diagonal rod> R<radius> H<height> S<segments per sec> XYZ<tower angle trim> ABC<rod trim>");
+  CONFIG_ECHO_HEADING("Delta settings (Delta-instellingen): L<diagonal rod> R<radius> H<height> S<segments per sec> XYZ<tower angle trim> ABC<rod trim>");
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR_P(
           PSTR("  M665 L"), LINEAR_UNIT(delta_diagonal_rod)
@@ -3155,7 +3154,7 @@ void MarlinSettings::reset() {
 
     #elif HAS_EXTRA_ENDSTOPS
 
-      CONFIG_ECHO_HEADING("Endstop adjustment:");
+  CONFIG_ECHO_HEADING("Endstop adjustment (Eindstop-afstelling):");
       CONFIG_ECHO_START();
       SERIAL_ECHOPGM("  M666");
       #if ENABLED(X_DUAL_ENDSTOPS)
@@ -3182,7 +3181,7 @@ void MarlinSettings::reset() {
 
     #if PREHEAT_COUNT
 
-      CONFIG_ECHO_HEADING("Material heatup parameters:");
+  CONFIG_ECHO_HEADING("Material heatup parameters (Materiaal-opwarmparameters):");
       LOOP_L_N(i, PREHEAT_COUNT) {
         CONFIG_ECHO_START();
         SERIAL_ECHOLNPAIR_P(
@@ -3203,7 +3202,7 @@ void MarlinSettings::reset() {
 
     #if HAS_PID_HEATING
 
-      CONFIG_ECHO_HEADING("PID settings:");
+  CONFIG_ECHO_HEADING("PID settings (PID-instellingen):");
 
       #if ENABLED(PIDTEMP)
         HOTEND_LOOP() {
@@ -3242,13 +3241,13 @@ void MarlinSettings::reset() {
     #endif // PIDTEMP || PIDTEMPBED
 
     #if HAS_USER_THERMISTORS
-      CONFIG_ECHO_HEADING("User thermistors:");
+  CONFIG_ECHO_HEADING("User thermistors (Gebruikersthermistors):");
       LOOP_L_N(i, USER_THERMISTORS)
         thermalManager.log_user_thermistor(i, true);
     #endif
 
     #if HAS_LCD_CONTRAST
-      CONFIG_ECHO_HEADING("LCD Contrast:");
+  CONFIG_ECHO_HEADING("LCD Contrast (LCD-contrast):");
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR("  M250 C", ui.contrast);
     #endif
@@ -3256,14 +3255,14 @@ void MarlinSettings::reset() {
     TERN_(CONTROLLER_FAN_EDITABLE, M710_report(forReplay));
 
     #if ENABLED(POWER_LOSS_RECOVERY)
-      CONFIG_ECHO_HEADING("Power-Loss Recovery:");
+  CONFIG_ECHO_HEADING("Power-Loss Recovery (Stroomuitvalherstel):");
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR("  M413 S", int(recovery.enabled));
     #endif
 
     #if ENABLED(FWRETRACT)
 
-      CONFIG_ECHO_HEADING("Retract: S<length> F<units/m> Z<lift>");
+  CONFIG_ECHO_HEADING("Retract (Terugtrekken): S<length> F<units/m> Z<lift>");
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR_P(
           PSTR("  M207 S"), LINEAR_UNIT(fwretract.settings.retract_length)
@@ -3272,7 +3271,7 @@ void MarlinSettings::reset() {
         , SP_Z_STR, LINEAR_UNIT(fwretract.settings.retract_zraise)
       );
 
-      CONFIG_ECHO_HEADING("Recover: S<length> F<units/m>");
+  CONFIG_ECHO_HEADING("Recover (Herstellen): S<length> F<units/m>");
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR(
           "  M208 S", LINEAR_UNIT(fwretract.settings.retract_recover_extra)
@@ -3282,7 +3281,7 @@ void MarlinSettings::reset() {
 
       #if ENABLED(FWRETRACT_AUTORETRACT)
 
-        CONFIG_ECHO_HEADING("Auto-Retract: S=0 to disable, 1 to interpret E-only moves as retract/recover");
+  CONFIG_ECHO_HEADING("Auto-Retract (Auto-terugtrekken): S=0 to disable, 1 to interpret E-only moves as retract/recover");
         CONFIG_ECHO_START();
         SERIAL_ECHOLNPAIR("  M209 S", fwretract.autoretract_enabled ? 1 : 0);
 
@@ -3294,7 +3293,7 @@ void MarlinSettings::reset() {
      * Probe Offset
      */
     #if HAS_BED_PROBE
-      config_heading(forReplay, PSTR("Z-Probe Offset"), false);
+  config_heading(forReplay, PSTR("Z-Probe Offset (Z-probe-offset)"), false);
       if (!forReplay) say_units(true);
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR_P(
@@ -3313,7 +3312,7 @@ void MarlinSettings::reset() {
      * Bed Skew Correction
      */
     #if ENABLED(SKEW_CORRECTION_GCODE)
-      CONFIG_ECHO_HEADING("Skew Factor: ");
+  CONFIG_ECHO_HEADING("Skew Factor (Scheefheidsfactor): ");
       CONFIG_ECHO_START();
       #if ENABLED(SKEW_CORRECTION_FOR_Z)
         SERIAL_ECHOPAIR_F("  M852 I", LINEAR_UNIT(planner.skew_factor.xy), 6);
@@ -3329,7 +3328,7 @@ void MarlinSettings::reset() {
       /**
        * TMC stepper driver current
        */
-      CONFIG_ECHO_HEADING("Stepper driver current:");
+  CONFIG_ECHO_HEADING("Stepper driver current (Stepperdriverstroom):");
 
       #if AXIS_IS_TMC(X) || AXIS_IS_TMC(Y) || AXIS_IS_TMC(Z)
         say_M906(forReplay);
@@ -3408,7 +3407,7 @@ void MarlinSettings::reset() {
        * TMC Hybrid Threshold
        */
       #if ENABLED(HYBRID_THRESHOLD)
-        CONFIG_ECHO_HEADING("Hybrid Threshold:");
+  CONFIG_ECHO_HEADING("Hybrid Threshold (Hybride drempel):");
         #if AXIS_HAS_STEALTHCHOP(X) || AXIS_HAS_STEALTHCHOP(Y) || AXIS_HAS_STEALTHCHOP(Z)
           say_M913(forReplay);
           #if AXIS_HAS_STEALTHCHOP(X)
@@ -3487,7 +3486,7 @@ void MarlinSettings::reset() {
        * TMC Sensorless homing thresholds
        */
       #if USE_SENSORLESS
-        CONFIG_ECHO_HEADING("StallGuard threshold:");
+  CONFIG_ECHO_HEADING("StallGuard threshold (StallGuard-drempel):");
         #if X_SENSORLESS || Y_SENSORLESS || Z_SENSORLESS
           CONFIG_ECHO_START();
           say_M914();
@@ -3537,7 +3536,7 @@ void MarlinSettings::reset() {
        * TMC stepping mode
        */
       #if HAS_STEALTHCHOP
-        CONFIG_ECHO_HEADING("Driver stepping mode:");
+  CONFIG_ECHO_HEADING("Driver stepping mode (Driver-stapmodus):");
         #if AXIS_HAS_STEALTHCHOP(X)
           const bool chop_x = stepperX.get_stealthChop_status();
         #else
@@ -3627,7 +3626,7 @@ void MarlinSettings::reset() {
      * Linear Advance
      */
     #if ENABLED(LIN_ADVANCE)
-      CONFIG_ECHO_HEADING("Linear Advance:");
+  CONFIG_ECHO_HEADING("Linear Advance (Lineaire vooruitloop):");
       #if EXTRUDERS < 2
         CONFIG_ECHO_START();
         SERIAL_ECHOLNPAIR("  M900 K", planner.extruder_advance_K[0]);
@@ -3640,7 +3639,7 @@ void MarlinSettings::reset() {
     #endif
 
     #if HAS_MOTOR_CURRENT_PWM
-      CONFIG_ECHO_HEADING("Stepper motor currents:");
+  CONFIG_ECHO_HEADING("Stepper motor currents (Stepper-motorstromen):");
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR_P(
           PSTR("  M907 X"), stepper.motor_current_setting[0]
@@ -3653,7 +3652,7 @@ void MarlinSettings::reset() {
      * Advanced Pause filament load & unload lengths
      */
     #if ENABLED(ADVANCED_PAUSE_FEATURE)
-      CONFIG_ECHO_HEADING("Filament load/unload lengths:");
+  CONFIG_ECHO_HEADING("Filament load/unload lengths (Filament laad/uitlaad-lengtes):");
       #if EXTRUDERS == 1
         say_M603(forReplay);
         SERIAL_ECHOLNPAIR("L", LINEAR_UNIT(fc_settings[0].load_length), " U", LINEAR_UNIT(fc_settings[0].unload_length));
@@ -3664,13 +3663,13 @@ void MarlinSettings::reset() {
     #endif
 
     #if EXTRUDERS > 1
-      CONFIG_ECHO_HEADING("Tool-changing:");
+  CONFIG_ECHO_HEADING("Tool-changing (Gereedschapswissel):");
       CONFIG_ECHO_START();
       M217_report(true);
     #endif
 
     #if ENABLED(BACKLASH_GCODE)
-      CONFIG_ECHO_HEADING("Backlash compensation:");
+  CONFIG_ECHO_HEADING("Backlash compensation (Spelingcompensatie):");
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR_P(
           PSTR("  M425 F"), backlash.get_correction()
@@ -3684,7 +3683,7 @@ void MarlinSettings::reset() {
     #endif
 
     #if HAS_FILAMENT_SENSOR
-      CONFIG_ECHO_HEADING("Filament runout sensor:");
+  CONFIG_ECHO_HEADING("Filament runout sensor (Filament-eindsensor):");
       CONFIG_ECHO_START();
       SERIAL_ECHOLNPAIR(
         "  M412 S", int(runout.enabled)
@@ -3694,11 +3693,11 @@ void MarlinSettings::reset() {
       );
     #endif
 
-    CONFIG_ECHO_HEADING("0:en 1:cn language change font:");
+  CONFIG_ECHO_HEADING("0:en 1:cn language change font (0:EN 1:CN lettertype):");
     CONFIG_ECHO_START();
     SERIAL_ECHOLNPAIR("  M414 S", int(language_change_font));
 
-    CONFIG_ECHO_HEADING("repeat markers count:");
+  CONFIG_ECHO_HEADING("repeat markers count (aantal herhaalmarkeringen):");
     CONFIG_ECHO_START();
     SERIAL_ECHOLNPAIR_P(PSTR("  M808 L"), repeat_markers_count);
   }

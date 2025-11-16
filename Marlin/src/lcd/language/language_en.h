@@ -504,6 +504,7 @@ namespace Language_en {
   PROGMEM Language_Str MSG_LANGUAGE                        = _UxGT("Language");
   PROGMEM Language_Str MSG_ENGLISH_LANGUAGE                = _UxGT("English");
   PROGMEM Language_Str MSG_CHINESE_LANGUAGE                = _UxGT("Chinese");
+  PROGMEM Language_Str MSG_DUTCH_LANGUAGE                  = _UxGT("Dutch");
   PROGMEM Language_Str MSG_REPEAT_MARKERS                  = _UxGT("Repeat Markers");
   PROGMEM Language_Str MSG_REPEAT_MARKERS_COUNT            = _UxGT("Repeat Markers Count");
 

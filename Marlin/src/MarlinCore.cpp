@@ -229,14 +229,26 @@ bool wait_for_heatup = true;
 // For M0/M1, this flag may be cleared (by M108) to exit the wait-for-user loop
 #if HAS_RESUME_CONTINUE
   bool wait_for_user; // = false;
+  bool wait_for_user_beep; // = false;
 
   void wait_for_user_response(millis_t ms/*=0*/, const bool no_sleep/*=false*/) {
     TERN(ADVANCED_PAUSE_FEATURE,,UNUSED(no_sleep));
     KEEPALIVE_STATE(PAUSED_FOR_USER);
     wait_for_user = true;
     if (ms) ms += millis(); // expire time
-    while (wait_for_user && !(ms && ELAPSED(millis(), ms)))
+    #if HAS_BUZZER
+      millis_t next_beep = millis();
+    #endif
+    while (wait_for_user && !(ms && ELAPSED(millis(), ms))) {
+      #if HAS_BUZZER
+        if (wait_for_user_beep && ELAPSED(millis(), next_beep)) {
+          BUZZ(100, 1000);
+          next_beep = millis() + 1000UL;
+        }
+      #endif
       idle(TERN_(ADVANCED_PAUSE_FEATURE, no_sleep));
+    }
+    wait_for_user_beep = false;
     wait_for_user = false;
   }
 

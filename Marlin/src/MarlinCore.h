@@ -86,6 +86,7 @@ extern uint16_t repeat_markers_count;
 
 #if HAS_RESUME_CONTINUE
   extern bool wait_for_user;
+  extern bool wait_for_user_beep;
   void wait_for_user_response(millis_t ms=0, const bool no_sleep=false);
 #endif
 

@@ -26,16 +26,27 @@
 
 #include "../../gcode.h"
 #include "../../MarlinCore.h"
+#include "../../core/multi_language.h"
+#include "../../module/configuration_store.h"
+#include "../../lcd/ultralcd.h"
 
 /**
  * M414: M414: Select multi language menu
  *
  * Parameters
- *  S<bool>   : 0:cn; 1:en
+ *  S<int>    : Index of the target language (0-based)
  */
 void GcodeSuite::M414() 
 {
-  language_change_font = parser.seenval('S');
+  if (!parser.seen('S')) return;
+
+  const int16_t requested = parser.value_int();
+  const uint8_t selected = constrain(requested, 0, int(NUM_LANGUAGES) - 1);
+
+  language_change_font = selected;
+  lang = selected;
+  (void)settings.save();
+  ui.refresh();
 }
 
 #endif // HAS_MULTI_LANGUAGE
