@@ -39,6 +39,18 @@
 extern HotendIdleProtection hotend_idle;
 
 millis_t HotendIdleProtection::next_protect_ms = 0;
+bool HotendIdleProtection::suspended = false;
+
+void HotendIdleProtection::suspend() {
+  suspended = true;
+  next_protect_ms = 0;
+}
+
+void HotendIdleProtection::resume() {
+  suspended = false;
+}
+
+bool HotendIdleProtection::is_suspended() { return suspended; }
 
 void HotendIdleProtection::check_hotends(const millis_t &ms) {
   bool do_prot = false;
@@ -61,6 +73,8 @@ void HotendIdleProtection::check_e_motion(const millis_t &ms) {
 }
 
 void HotendIdleProtection::check() {
+  if (suspended) return;
+
   const millis_t ms = millis();                   // Shared millis
 
   check_hotends(ms);                              // Any hotends need protection?
@@ -73,6 +87,7 @@ void HotendIdleProtection::check() {
 
 // Lower (but don't raise) hotend / bed temperatures
 void HotendIdleProtection::timed_out() {
+  if (suspended) return;
   next_protect_ms = 0;
   SERIAL_ECHOLNPGM("Hotend Idle Timeout");
   LCD_MESSAGEPGM(MSG_HOTEND_IDLE_TIMEOUT);

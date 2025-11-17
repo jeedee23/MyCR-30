@@ -68,12 +68,14 @@ void FilamentSensorBase::filament_present(const uint8_t extruder) {
 // Filament Runout event handler
 //
 #include "../MarlinCore.h"
+#include "../gcode/gcode.h"
 #include "../gcode/queue.h"
 #include "../module/temperature.h"
 
 #if ENABLED(ADVANCED_PAUSE_FEATURE)
   #include "../module/motion.h"
   #include "../module/planner.h"
+  #include "pause.h"
 #endif
 
 #if HAS_LCD_MENU
@@ -89,10 +91,14 @@ void FilamentSensorBase::filament_present(const uint8_t extruder) {
 #endif
 
 #if HAS_RESUME_CONTINUE
-  extern bool wait_for_user_beep;
+  extern bool wait_for_user, wait_for_user_beep;
 #endif
 
 #if ENABLED(ADVANCED_PAUSE_FEATURE) && HAS_RESUME_CONTINUE
+  #if HAS_LCD_MENU
+    extern PauseMenuResponse pause_menu_response;
+    extern PauseMode pause_mode;
+  #endif
 
   PGMSTR(CR30_RUNOUT_PROMPT_LOAD,      "Druk op de knop na filament laden");
   PGMSTR(CR30_RUNOUT_PROMPT_HEAT,      "Wacht op de temperatuur...");
@@ -100,14 +106,71 @@ void FilamentSensorBase::filament_present(const uint8_t extruder) {
   PGMSTR(CR30_RUNOUT_PROMPT_EXTRUDE,   "Zie je extrusie? Druk knop voor JA");
   PGMSTR(CR30_RUNOUT_PROMPT_RESUME,    "Print wordt hervat...");
 
-  static constexpr xyz_pos_t CR30_RUNOUT_PARK_POINT = { X_MIN_POS, Y_MIN_POS + 150, 0 };
-  static constexpr float     CR30_RUNOUT_UNLOAD_MM  = -850.0f;
-  static constexpr feedRate_t CR30_RUNOUT_FEEDRATE  = 50.0f;
+  // Z component is ignored for the belt axis; we only override X/Y when parking.
+  static constexpr xyz_pos_t   CR30_RUNOUT_PARK_POINT   = { X_MIN_POS, Y_MIN_POS + 150, 0 };
+  static constexpr float       CR30_RUNOUT_UNLOAD_MM    = -850.0f;
+  static constexpr feedRate_t  CR30_RUNOUT_FEEDRATE     = 25.0f;
+  static constexpr float       CR30_RUNOUT_PURGE_STEP   = 5.0f;
+  static constexpr feedRate_t  CR30_RUNOUT_PURGE_FEED   = 3.0f;
+  static constexpr millis_t    CR30_RUNOUT_PURGE_PERIOD = 3000UL;
+  static constexpr int16_t     CR30_RUNOUT_STANDBY_TEMP = 150;
+  #if ENABLED(PREVENT_LENGTHY_EXTRUDE)
+    static constexpr float     CR30_RUNOUT_MAX_CHUNK    = float(EXTRUDE_MAXLENGTH) - 5.0f;
+  #else
+    static constexpr float     CR30_RUNOUT_MAX_CHUNK    = 500.0f;
+  #endif
   #ifdef FILAMENT_CHANGE_ALERT_BEEPS
     static constexpr int8_t CR30_RUNOUT_BEEP_COUNT = FILAMENT_CHANGE_ALERT_BEEPS;
   #else
     static constexpr int8_t CR30_RUNOUT_BEEP_COUNT = 5;
   #endif
+
+  #if ENABLED(HOST_KEEPALIVE_FEATURE)
+    static uint8_t cr30_saved_keepalive_interval = DEFAULT_KEEPALIVE_INTERVAL;
+    static bool cr30_keepalive_muted;
+
+    static inline void cr30_mute_keepalive() {
+      if (cr30_keepalive_muted) return;
+      cr30_saved_keepalive_interval = GcodeSuite::host_keepalive_interval;
+      GcodeSuite::host_keepalive_interval = 0;
+      cr30_keepalive_muted = true;
+    }
+
+    static inline void cr30_restore_keepalive() {
+      if (!cr30_keepalive_muted) return;
+      GcodeSuite::host_keepalive_interval = cr30_saved_keepalive_interval;
+      cr30_keepalive_muted = false;
+    }
+  #else
+    static inline void cr30_mute_keepalive() {}
+    static inline void cr30_restore_keepalive() {}
+  #endif
+
+  static inline void cr30_move_to_park() {
+    const feedRate_t xy_feed = feedRate_t(NOZZLE_PARK_XY_FEEDRATE);
+    xyz_pos_t park_target = current_position;
+    park_target.x = CR30_RUNOUT_PARK_POINT.x;
+    park_target.y = CR30_RUNOUT_PARK_POINT.y;
+    planner.synchronize();
+    do_blocking_move_to_xy(park_target, xy_feed);
+  }
+
+  static void cr30_chunked_e_move(const float length, const feedRate_t feed) {
+    if (length == 0) return;
+    planner.synchronize();
+    const float dir = length > 0 ? 1.0f : -1.0f;
+    float remaining = ABS(length);
+    const float chunk = _MAX(5.0f, ABS(CR30_RUNOUT_MAX_CHUNK));
+    while (remaining > 0.0f) {
+      const float step = _MIN(remaining, chunk);
+      unscaled_e_move(step * dir, feed);
+      remaining -= step;
+    }
+  }
+
+  static inline void cr30_retract_filament() {
+    cr30_chunked_e_move(CR30_RUNOUT_UNLOAD_MM, CR30_RUNOUT_FEEDRATE);
+  }
 
   static inline void cr30_show_status(PGM_P msg) {
     #if HAS_LCD_MENU
@@ -118,26 +181,52 @@ void FilamentSensorBase::filament_present(const uint8_t extruder) {
     SERIAL_EOL();
   }
 
-  static inline void cr30_wait_for_user_prompt(PGM_P msg) {
-    cr30_show_status(msg);
+  static void cr30_wait_for_extrusion_confirm() {
+    cr30_show_status(CR30_RUNOUT_PROMPT_EXTRUDE);
+    wait_for_user = true;
     wait_for_user_beep = true;
-    wait_for_user_response(0, true);
+    millis_t next_purge = millis();
+    while (wait_for_user) {
+      if (ELAPSED(millis(), next_purge)) {
+        unscaled_e_move(CR30_RUNOUT_PURGE_STEP, CR30_RUNOUT_PURGE_FEED);
+        next_purge = millis() + CR30_RUNOUT_PURGE_PERIOD;
+      }
+      idle_no_sleep();
+    }
+    wait_for_user_beep = false;
     TERN_(HAS_LCD_MENU, ui.reset_status());
   }
 
   static void cr30_handle_firmware_runout() {
     const float prev_hotend_target = TERN(HAS_HOTEND, thermalManager.degTargetHotend(active_extruder), 0);
-
-    if (!pause_print(0, CR30_RUNOUT_PARK_POINT, 0, true)) return;
-
-    planner.synchronize();
-    unscaled_e_move(CR30_RUNOUT_UNLOAD_MM, CR30_RUNOUT_FEEDRATE);
-
-    #if HAS_HOTEND
-      thermalManager.setTargetHotend(0, active_extruder);
+    #if HAS_LCD_MENU
+      const PauseMode saved_pause_mode = pause_mode;
     #endif
 
-    cr30_wait_for_user_prompt(CR30_RUNOUT_PROMPT_LOAD);
+    #if HAS_HOTEND
+      const int16_t standby_target = prev_hotend_target > 0 ? _MIN(prev_hotend_target, CR30_RUNOUT_STANDBY_TEMP) : 0;
+      if (standby_target > 0)
+        thermalManager.setTargetHotend(standby_target, active_extruder);
+    #endif
+
+    if (!pause_print(0, CR30_RUNOUT_PARK_POINT, 0, true)) {
+      #if HAS_LCD_MENU
+        pause_mode = saved_pause_mode;
+      #endif
+      cr30_enqueue_basic_runout_script(prev_hotend_target);
+      return;
+    }
+
+    #if HAS_LCD_MENU
+      pause_mode = PAUSE_MODE_CHANGE_FILAMENT;
+    #endif
+
+    cr30_move_to_park();
+    cr30_retract_filament();
+    cr30_mute_keepalive();
+
+    cr30_show_status(CR30_RUNOUT_PROMPT_LOAD);
+    wait_for_confirmation(true, CR30_RUNOUT_BEEP_COUNT);
 
     if (prev_hotend_target > 0) {
       cr30_show_status(CR30_RUNOUT_PROMPT_HEAT);
@@ -147,13 +236,42 @@ void FilamentSensorBase::filament_present(const uint8_t extruder) {
     else
       cr30_show_status(CR30_RUNOUT_PROMPT_NO_TARGET);
 
-    cr30_wait_for_user_prompt(CR30_RUNOUT_PROMPT_EXTRUDE);
+    cr30_wait_for_extrusion_confirm();
     cr30_show_status(CR30_RUNOUT_PROMPT_RESUME);
 
+    #if HAS_LCD_MENU
+      pause_menu_response = PAUSE_RESPONSE_RESUME_PRINT;
+      pause_mode = saved_pause_mode;
+    #endif
     resume_print(0, 0, 0, CR30_RUNOUT_BEEP_COUNT, prev_hotend_target);
+    cr30_restore_keepalive();
   }
 
 #endif
+
+static void cr30_enqueue_basic_runout_script(const float prev_hotend_target) {
+  queue.enqueue_now_P(PSTR("G0 X0 Y150"));
+  queue.enqueue_now_P(PSTR("G91"));
+  queue.enqueue_now_P(PSTR("G1 E-850 F3000"));
+  queue.enqueue_now_P(PSTR("G90"));
+  queue.enqueue_now_P(PSTR("M104 S0"));
+  queue.enqueue_now_P(PSTR("M117 Druk op de knop na filament laden"));
+  queue.enqueue_now_P(PSTR("M300 S1000 P200"));
+  TERN_(HAS_RESUME_CONTINUE, wait_for_user_beep = true);
+  queue.enqueue_now_P(PSTR("M0 Druk knop na filament laden"));
+  queue.enqueue_now_P(PSTR("M117 Wacht op de temperatuur..."));
+  if (prev_hotend_target > 0) {
+    char heat_cmd[32];
+    sprintf_P(heat_cmd, PSTR("M109 S%.1f"), prev_hotend_target);
+    queue.enqueue_one_now(heat_cmd);
+  }
+  else
+    queue.enqueue_now_P(PSTR("M117 Geen doeltemperatuur gevonden"));
+  queue.enqueue_now_P(PSTR("M300 S800 P300"));
+  TERN_(HAS_RESUME_CONTINUE, wait_for_user_beep = true);
+  queue.enqueue_now_P(PSTR("M0 Zie je extrusie? Druk knop voor JA"));
+  queue.enqueue_now_P(PSTR("M117 Print wordt hervat..."));
+}
 
 void event_filament_runout() {
 
@@ -216,27 +334,7 @@ void event_filament_runout() {
       cr30_handle_firmware_runout();
     #else
       const float prev_hotend_target = TERN(HAS_HOTEND, thermalManager.degTargetHotend(active_extruder), 0);
-      queue.enqueue_now_P(PSTR("G0 X0 Y150"));
-      queue.enqueue_now_P(PSTR("G91"));
-      queue.enqueue_now_P(PSTR("G1 E-850 F3000"));
-      queue.enqueue_now_P(PSTR("G90"));
-      queue.enqueue_now_P(PSTR("M104 S0"));
-      queue.enqueue_now_P(PSTR("M117 Druk op de knop na filament laden"));
-      queue.enqueue_now_P(PSTR("M300 S1000 P200"));
-      TERN_(HAS_RESUME_CONTINUE, wait_for_user_beep = true);
-      queue.enqueue_now_P(PSTR("M0 Druk knop na filament laden"));
-      queue.enqueue_now_P(PSTR("M117 Wacht op de temperatuur..."));
-      if (prev_hotend_target > 0) {
-        char heat_cmd[32];
-        sprintf_P(heat_cmd, PSTR("M109 S%.1f"), prev_hotend_target);
-        queue.enqueue_one_now(heat_cmd);
-      }
-      else
-        queue.enqueue_now_P(PSTR("M117 Geen doeltemperatuur gevonden"));
-      queue.enqueue_now_P(PSTR("M300 S800 P300"));
-      TERN_(HAS_RESUME_CONTINUE, wait_for_user_beep = true);
-      queue.enqueue_now_P(PSTR("M0 Zie je extrusie? Druk knop voor JA"));
-      queue.enqueue_now_P(PSTR("M117 Print wordt hervat..."));
+      cr30_enqueue_basic_runout_script(prev_hotend_target);
     #endif
   }
 }
